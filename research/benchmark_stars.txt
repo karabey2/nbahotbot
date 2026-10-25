@@ -1,0 +1,67 @@
+6601 games, seasons [2022, 2023, 2024, 2025, 2026], thresholds [11.6, 39.9, 67.3, 87.8]
+
+== WikiHoops top-10 (fan votes, regular season)
+  🔥🔥🔥    p 97.7  2021-10-20  BOS @ NY    2022 #1
+  🔥      p 66.3  2021-12-25   GS @ PHX   2022 #2
+  🔥🔥     p 88.7  2021-12-25  BOS @ MIL   2022 #3
+  🔥🔥🔥    p 99.8  2022-03-31  MIL @ BKN   2022 #4
+  🔥🔥🔥    p 99.5  2021-12-15  LAL @ DAL   2022 #5
+  🔥🔥🔥    p 95.3  2021-10-21  LAC @ GS    2022 #6
+  🔥🔥🔥    p 98.7  2022-03-16  DAL @ BKN   2022 #7
+  🔥🔥     p 93.7  2022-03-06  BKN @ BOS   2022 #8
+  🔥🔥🔥    p 98.5  2022-01-06  BOS @ NY    2022 #9
+  🔥🔥🔥    p 99.4  2022-01-01  CHI @ WSH   2022 #10
+  🔥🔥🔥    p 99.0  2022-12-27   NY @ DAL   2023 #1
+  🔥🔥🔥    p 98.9  2023-01-02  CHI @ CLE   2023 #2
+  🔥🔥🔥    p 99.9  2023-02-24  SAC @ LAC   2023 #3
+  🔥🔥     p 89.1  2022-12-02  LAL @ MIL   2023 #4
+  🚀      p100.0  2023-01-02  ATL @ GS    2023 #5
+  🔥🔥🔥    p 97.3  2023-01-12  DAL @ LAL   2023 #6
+  🔥🔥🔥    p 96.1  2023-02-26  LAL @ DAL   2023 #7
+  🔥🔥🔥    p 92.4  2022-11-02  BOS @ CLE   2023 #8
+  🔥🔥     p 88.1  2022-11-29   GS @ DAL   2023 #9
+  🔥🔥     p 90.4  2023-01-19   GS @ BOS   2023 #10
+  🔥🔥🔥    p 94.8  2024-03-17  DEN @ DAL   2024 #1
+  🚀      p 99.9  2024-01-27  LAL @ GS    2024 #2
+  🔥🔥🔥    p 98.2  2024-02-27  DAL @ CLE   2024 #3
+  🔥🔥🔥    p 98.3  2024-04-07  HOU @ DAL   2024 #4
+  🔥🔥🔥    p 94.8  2024-01-04  DEN @ GS    2024 #5
+  🔥🔥🔥    p 93.5  2023-12-02   GS @ LAC   2024 #6
+  🔥🔥🔥    p 96.6  2024-02-10  PHX @ GS    2024 #7
+  🔥🔥     p 90.1  2023-11-01  LAC @ LAL   2024 #8
+  🔥🔥     p 91.0  2023-10-31   SA @ PHX   2024 #9
+  🔥🔥     p 89.6  2024-01-04  MIL @ SA    2024 #10
+  🔥🔥     p 92.6  2024-12-25   SA @ NY    2025 #1
+  🔥🔥🔥    p 94.9  2025-03-27  LAL @ CHI   2025 #2
+  🔥🔥     p 73.9  2025-01-08  OKC @ CLE   2025 #3
+  🔥🔥     p 91.9  2025-04-13  LAC @ GS    2025 #4
+  🚀      p 99.9  2025-04-01  MIN @ DEN   2025 #5
+  🔥🔥     p 85.8  2024-12-25  LAL @ GS    2025 #6
+  🔥🔥     p 84.8  2024-11-12  DAL @ GS    2025 #7
+  🔥🔥🔥    p 94.4  2025-03-06   NY @ LAL   2025 #8
+  🔥      p 57.1  2025-01-05  BOS @ OKC   2025 #9
+  🔥🔥🔥    p 98.0  2025-03-26  LAL @ IND   2025 #10
+  🔥🔥🔥    p 96.1  2026-04-04   SA @ DEN   2026 #1
+  🔥🔥🔥    p 99.8  2025-10-21  HOU @ OKC   2026 #2
+  🔥🔥🔥    p 99.3  2025-11-14   GS @ SA    2026 #3
+  🔥🔥🔥    p 99.7  2026-03-14  DEN @ LAL   2026 #4
+  🔥🔥🔥    p 95.5  2025-12-25  CLE @ NY    2026 #5
+  🔥🔥🔥    p 95.4  2026-03-09  DEN @ OKC   2026 #6
+  🔥🔥🔥    p 99.4  2025-12-25  MIN @ DEN   2026 #7
+  🔥🔥🔥    p 98.4  2025-10-23  DEN @ GS    2026 #8
+  🔥🔥     p 78.7  2025-11-21  DEN @ HOU   2026 #9
+  💤      p 41.4  2025-10-22   SA @ DAL   2026 #10
+  -> found 50/50; tiers: 🚀 3, 🔥🔥🔥 30, 🔥🔥 14, 🔥 2, 💤 1; median percentile 95
+
+== Playoff games highlighted by media
+  🔥🔥🔥    p 98.3  2022-04-17  BKN @ BOS   2022 CBS weekly top-5: Tatum spinning layup at the buzzer
+  🔥🔥     p 88.4  2022-04-21  MEM @ MIN   2022 CBS weekly top-5: Grizzlies overcame a 26-point deficit on the road
+  🔥🔥🔥    p 94.9  2023-04-24  MEM @ LAL   2023 Sportsnaut: LeBron 45 minutes in an OT thriller
+  🚀      p100.0  2025-04-29  MIL @ IND   2025 Pacers rally from 7 down in the last 40 s of OT
+  🔥🔥🔥    p 99.1  2025-05-06  IND @ CLE   2025 Pacers rally from 7 down with 46 s left
+  🚀      p 99.8  2025-05-21  IND @ NY    2025 Pacers down 14 with under 4 min; Haliburton buzzer shot forces OT
+  🔥🔥🔥    p 99.0  2025-06-05  IND @ OKC   2025 Haliburton winner with 0.3 s left after 15-point 4th-quarter deficit
+  🔥🔥🔥    p 98.8  2026-05-18   SA @ OKC   2026 Spurs win in double overtime in OKC
+  🚀      p 99.9  2026-06-10   SA @ NY    2026 Knicks rally from 29 down; Anunoby tip-in with 1.2 s left
+  -> found 9/9; tiers: 🚀 3, 🔥🔥🔥 5, 🔥🔥 1, 🔥 0, 💤 0; median percentile 99
+

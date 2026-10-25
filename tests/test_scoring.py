@@ -1,0 +1,227 @@
+import json
+import re
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+from nbahot.data.base import Game, GameDetail, Play, PlayerLine
+from nbahot.data.espn import parse_summary
+from nbahot.digest import DigestEntry, format_digest
+from nbahot.scoring.features import clean_scores, compute_features
+from nbahot.scoring.personalize import PersonalRating, personalize
+from nbahot.scoring.scorer import Rating, final_tier, load_config, normalize, rate
+
+REFERENCE = Path(__file__).parent / "fixtures" / "reference"
+CONFIG = load_config()
+START = datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+# Historical games (past seasons) with a known reputation.
+CLASSICS = {
+    "401768050": "2025 R1 G5 MIL@IND: OT, 7 down in the last 40 seconds",
+    "401772989": "2025 ECF G1 IND@NY: 14 down with under 3 minutes, OT",
+    "401769740": "2025 R2 G2 IND@CLE: late comeback, winner in the last second",
+    "401766122": "2025 Finals G1 IND@OKC: winner with 0.3 seconds left",
+    "400878160": "2016 Finals G7 CLE@GS (no win probability in data)",
+}
+BLOWOUTS = ["401704784", "401704787", "401704793"]
+
+
+def reference(game_id: str) -> GameDetail:
+    return parse_summary(json.loads((REFERENCE / f"espn_summary_{game_id}.json").read_text(encoding="utf-8")))
+
+
+def synthetic(timeline: list[tuple[float, int, int]], players: list[PlayerLine] | None = None) -> GameDetail:
+    """Regulation game from (elapsed seconds, home score, away score) points."""
+    plays = []
+    for elapsed, home, away in timeline:
+        period = min(int(elapsed // 720) + 1, 4)
+        plays.append(Play(period, period * 720 - elapsed, home, away, True, None, "", None))
+    game = Game("test", START, "HOM", "AWY", True)
+    return GameDetail(game, plays, players or [])
+
+
+# --- features
+
+def test_clean_scores_drops_rescinded_points():
+    assert clean_scores([0, 2, 2, 1, 3]) == [0, 1, 1, 1, 3]
+
+
+def test_rescinded_basket_is_not_a_lead_change():
+    # away briefly "leads" 3:2 thanks to a basket that is later rescinded
+    detail = synthetic([(0, 0, 0), (60, 2, 0), (120, 2, 3), (130, 2, 1), (2880, 30, 10)])
+    assert compute_features(detail).swings == 0
+
+
+def test_wire_to_wire_blowout():
+    detail = synthetic([(0, 0, 0), (60, 2, 0), (1500, 60, 40), (2880, 120, 90)])
+    f = compute_features(detail)
+    assert f.swings == 0
+    assert f.final_margin == 30
+    assert f.decisive_seconds == 2880 - 60
+    assert f.wp_movement is None
+
+
+def test_retaking_the_lead_after_a_tie_is_decisive():
+    detail = synthetic([(0, 0, 0), (60, 2, 0), (2800, 100, 100), (2878, 102, 100), (2880, 102, 100)])
+    f = compute_features(detail)
+    assert f.decisive_seconds == 2
+    assert f.clutch_swings == 1
+
+
+def test_winner_max_deficit():
+    detail = synthetic([(0, 0, 0), (600, 0, 20), (2880, 101, 99)])
+    assert compute_features(detail).winner_max_deficit == 20
+
+
+# --- scorer
+
+def test_normalize():
+    assert normalize(5, 0, 10) == 0.5
+    assert normalize(20, 15, 1) == 0.0  # lower is better, above lo
+    assert normalize(1, 15, 1) == 1.0
+    assert normalize(0.003, 0.5, 0.003, "log") == 1.0
+
+
+def test_tier_five_requires_an_exceptional_event():
+    f = compute_features(synthetic([(0, 0, 0), (2880, 101, 99)]))
+    config = {**CONFIG, "tiers": [0, 0, 0, 0], "cosmic": {}}  # every score qualifies for tier 5 by points
+    assert rate(f, config).tier == 4
+
+
+def test_missing_win_probability_renormalizes_weights():
+    rating = rate(compute_features(reference("400878160")), CONFIG)
+    assert rating.tier >= 4
+
+
+@pytest.mark.parametrize("game_id", CLASSICS, ids=CLASSICS.get)
+def test_classics_are_must_watch(game_id):
+    assert rate(compute_features(reference(game_id)), CONFIG).tier >= 4
+
+
+@pytest.mark.parametrize("game_id", BLOWOUTS)
+def test_blowouts_are_skippable(game_id):
+    assert rate(compute_features(reference(game_id)), CONFIG).tier == 1
+
+
+def test_classics_outscore_blowouts():
+    classic = min(rate(compute_features(reference(g)), CONFIG).score for g in CLASSICS)
+    blowout = max(rate(compute_features(reference(g)), CONFIG).score for g in BLOWOUTS)
+    assert classic > blowout + 30
+
+
+def test_historic_scoring_lifts_an_ordinary_game():
+    # Luka Doncic, 73 points, 2024-01-26
+    rating = rate(compute_features(reference("401585262")), CONFIG)
+    assert rating.score - rating.game_score >= 20
+    assert "historic_scoring" in rating.cosmic_reasons
+
+
+# --- stars
+
+STAR_LINES = [
+    PlayerLine("10", "Star A", "HOM", True, points=44, rebounds=10, assists=11),
+    PlayerLine("11", "Star B", "AWY", True, points=20),
+    PlayerLine("12", "Star C", "AWY", False),
+    PlayerLine("13", "Role player", "AWY", True, points=50),
+]
+
+
+def test_star_features_count_only_stars_who_played():
+    detail = synthetic([(0, 0, 0), (2880, 120, 90)], STAR_LINES)
+    f = compute_features(detail, {"10", "11", "12"})
+    assert f.stars_played == 2
+    assert f.best_star_points == 44  # the role player's 50 is not a star performance
+    assert f.star_triple_doubles == 1
+
+
+def test_star_bonus_is_small_and_capped():
+    detail = synthetic([(0, 0, 0), (2880, 120, 90)], STAR_LINES)
+    plain = rate(compute_features(detail), CONFIG)
+    starry = rate(compute_features(detail, {"10", "11", "12"}), CONFIG)
+    assert 0 < starry.score - plain.score <= CONFIG["stars"]["max"]
+    assert starry.star_bonus == pytest.approx(starry.score - plain.score)
+
+
+def test_star_bonus_never_makes_a_game_cosmic():
+    t5 = CONFIG["tiers"][-1]
+    rating = Rating(t5 + 2, 0, 50, ("walk_off",), star_bonus=5)  # cosmic only thanks to stars
+    assert final_tier(rating, CONFIG["tiers"]) == 4
+    assert final_tier(Rating(t5 + 2, 0, 50, ("walk_off",), star_bonus=1), CONFIG["tiers"]) == 5
+
+
+# --- personalization
+
+FAVORITES = {
+    "teams": ["HOM"],
+    "players": [{"name": "Star", "espn_id": 1}, {"name": "Hurt", "espn_id": 2}],
+    "bonus": {"team": 10, "player": 6, "max_total": 15},
+}
+PLAYERS = [
+    PlayerLine("1", "Star", "AWY", played=True, points=3),
+    PlayerLine("2", "Hurt", "HOM", played=False),
+]
+
+
+def test_favorites_bonus_is_capped_and_lists_absent_players():
+    detail = synthetic([(0, 0, 0), (2880, 120, 90)], PLAYERS)
+    personal = personalize(Rating(30, 2, 30, ()), detail, FAVORITES, CONFIG["tiers"])
+    assert personal.score == 45
+    assert personal.favorite_teams == ("HOM",)
+    assert personal.favorite_players == ("Star",)
+    assert personal.missing_players == ("Hurt",)
+
+
+def test_bonus_never_makes_a_game_cosmic():
+    detail = synthetic([(0, 0, 0), (2880, 120, 90)], PLAYERS)
+    personal = personalize(Rating(80, 4, 80, ()), detail, FAVORITES, CONFIG["tiers"])
+    assert personal.score >= CONFIG["tiers"][-1]
+    assert personal.tier == 4
+
+
+def test_bonus_does_not_depend_on_player_stats():
+    quiet = synthetic([(0, 0, 0), (2880, 120, 90)], [PlayerLine("1", "Star", "AWY", True, points=0)])
+    loud = synthetic([(0, 0, 0), (2880, 120, 90)], [PlayerLine("1", "Star", "AWY", True, points=60)])
+    rating = Rating(30, 2, 30, ())
+    assert personalize(rating, quiet, FAVORITES, CONFIG["tiers"]) == personalize(rating, loud, FAVORITES, CONFIG["tiers"])
+
+
+# --- digest
+
+def entry(home, away, hour, tier, favorite=False, score=None):
+    game = Game(f"{away}{home}", START + timedelta(hours=hour), home, away, True)
+    rating = PersonalRating(tier, 0, (home,) if favorite else (), (), ())
+    return DigestEntry(game, rating, score)
+
+
+def test_digest_orders_by_favorite_then_tip_off_and_hides_scores():
+    text = format_digest(date(2026, 10, 26), [
+        entry("BOS", "LAL", 2, 1, score="LAL 90 — 130 BOS"),
+        entry("MIA", "NY", 1, 5, score="NY 101 — 100 MIA"),
+        entry("MIN", "DEN", 3, 3, favorite=True, score="DEN 99 — 98 MIN"),
+    ])
+    rows = [line for line in text.splitlines() if "<code>" in line]
+    assert rows[0].startswith("⭐") and "DEN" in rows[0]
+    assert "NY" in rows[1]
+    assert "LAL" in rows[2]
+    assert "ночь на 26 октября" in text
+    body = re.sub(r"<tg-spoiler>.*?</tg-spoiler>", "", text.split("\n", 1)[1])
+    assert not re.search(r"\d", body)
+
+
+# --- Hall of Fame probability table
+
+def test_hof_table_parsing_and_espn_matching():
+    from nbahot.scoring.stars import match_to_espn, parse_hof_table
+
+    table = parse_hof_table("Rk,Player,HOF Prob\n1,LeBron James,100.0%\n2,Nikola Jokić*,99.5%\n"
+                            "Rk,Player,HOF Prob\n3,Jaren Jackson Jr.,0.12\n4,Retired Guy,60%\n")
+    assert table == [("LeBron James", 1.0), ("Nikola Jokić", pytest.approx(0.995)),
+                     ("Jaren Jackson Jr.", 0.12), ("Retired Guy", 0.6)]
+
+    players = [PlayerLine("1966", "LeBron James", "HOM", True), PlayerLine("3112335", "Nikola Jokic", "AWY", True),
+               PlayerLine("4277961", "Jaren Jackson Jr", "AWY", True)]
+    matched, missing = match_to_espn([name for name, _ in table], [synthetic([(0, 0, 0), (2880, 1, 0)], players)])
+    assert matched["Nikola Jokić"] == ("3112335", "Nikola Jokic")
+    assert matched["Jaren Jackson Jr."][0] == "4277961"
+    assert missing == ["Retired Guy"]

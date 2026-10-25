@@ -1,0 +1,54 @@
+# Excitement score configuration. Initial values set by hand on reference games,
+# to be recalibrated on past seasons (stage 2).
+#
+# score = 100 * weighted mean of normalized game features   (0..100)
+#       + bonuses (individual performances, playoff context)  (capped at 100)
+#
+# Normalization: value at `lo` -> 0, value at `hi` -> 1, clamped. `lo > hi` means "lower is better".
+# scale: log normalizes on a logarithmic axis (for seconds and probabilities).
+# Features that are unavailable (no win probability in old games) are skipped and
+# the remaining weights are renormalized.
+
+features:
+  # --- finish (~50%)
+  clutch_close_share:    {weight: 10, lo: 0.0, hi: 1.0}
+  clutch_swings:         {weight: 7,  lo: 0,   hi: 8}
+  decisive_seconds:      {weight: 12, lo: 600, hi: 2,     scale: log}
+  overtimes:             {weight: 6,  lo: 0,   hi: 2}
+  final_margin:          {weight: 10, lo: 15,  hi: 1}
+  # --- drama during the game (~35%)
+  swings:                {weight: 4,  lo: 5,   hi: 30}
+  winner_max_deficit:    {weight: 7,  lo: 5,   hi: 20}
+  wp_movement:           {weight: 6,  lo: 5,   hi: 15}
+  wp_clutch_uncertainty: {weight: 6,  lo: 0.0, hi: 0.6}
+  winner_min_wp:         {weight: 8,  lo: 0.5, hi: 0.003, scale: log}
+
+bonuses:
+  star_points: {lo: 40, hi: 70, max: 25}  # best individual scoring game
+  triple_double: 4                        # per triple-double, up to 2
+  playoffs: 10
+  play_in: 6
+  # on top of `playoffs`, from the pre-game note ("NBA Finals - Game 7")
+  conf_finals: 4
+  finals: 8
+  game7: 10
+
+# Small tilt towards big names (config/stars.yaml). Presence counts participation only;
+# big_game uses the best star's points. Never lifts a game to tier 5.
+stars:
+  presence: 1.5        # per star on the floor
+  presence_max: 4
+  big_game: {lo: 30, hi: 45, max: 5}
+  triple_double: 2
+  max: 8
+
+# Minimum score for tiers 2..5 (tier 1 below the first threshold).
+tiers: [11.6, 39.9, 67.3, 87.8]
+
+# Tier 5 additionally requires at least one exceptional event, so that a game that is
+# merely "good everywhere" cannot become cosmic.
+cosmic:
+  walk_off:   {decisive_seconds_max: 5, winner_min_wp_max: 0.05}   # last-seconds winner after being a big underdog
+  miracle:    {winner_min_wp_max: 0.005, clutch_swings_min: 3}     # near-impossible comeback with a fight at the end
+  multi_ot:   {overtimes_min: 2, decisive_seconds_max: 10}
+  historic_scoring: {star_points_min: 70}
