@@ -22,6 +22,8 @@ class DigestEntry:
     note: str | None = None  # shown instead of a tier: still playing, no data, postponed
     end_utc: datetime | None = None
     favorite_team: bool = False  # known before the game ends, so pending games get ⭐ too
+    recording_url: str | None = None  # full game (VK Video broadcast)
+    highlights_url: str | None = None
 
     @property
     def is_favorite(self) -> bool:
@@ -45,6 +47,10 @@ def format_digest(night_of: date, entries: list[DigestEntry], title_suffix: str 
         star = "⭐ " if entry.is_favorite else ""
         label = TIER_LABELS[entry.rating.tier] if entry.rating else escape(entry.note or "")
         line = f"{star}<code>{entry.game.away + ' — ' + entry.game.home:<12}</code> {label}"
+        if entry.recording_url:
+            line += f'  <a href="{escape(entry.recording_url)}">▶️</a>'
+        if entry.highlights_url:
+            line += f'  <a href="{escape(entry.highlights_url)}">🎞</a>'
         if entry.final_score:
             # One spoiler per game: revealing one score must not reveal the others.
             line += f"  <tg-spoiler>{escape(entry.final_score)}</tg-spoiler>"

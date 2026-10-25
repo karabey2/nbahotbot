@@ -29,5 +29,6 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          VK_SERVICE_TOKEN: ${{ secrets.VK_SERVICE_TOKEN }}
           RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.run || (github.event.schedule == '0 5 * * *' && 'morning' || 'late') }}
         run: python scripts/send_digest.py --run "$RUN"

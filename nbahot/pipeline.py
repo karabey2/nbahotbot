@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,7 @@ from nbahot.digest import DigestEntry, format_score
 from nbahot.scoring.features import compute_features
 from nbahot.scoring.personalize import personalize
 from nbahot.scoring.scorer import rate
+from nbahot.vk import ChannelVideo, find_video
 
 ROOT = Path(__file__).resolve().parents[1]
 FAVORITES_FILE = ROOT / "config" / "favorites.yaml"
@@ -93,3 +95,10 @@ def select_late(entries: list[DigestEntry], cutoff: datetime) -> list[DigestEntr
     return [e for e in entries
             if (e.rating and e.end_utc and e.end_utc >= cutoff)
             or (e.rating is None and e.note != NOTE_POSTPONED and e.game.start_utc >= late_tip_off)]
+
+
+def attach_videos(entries: list[DigestEntry], videos: list[ChannelVideo]) -> list[DigestEntry]:
+    """Add links to the full recording and highlights. Postponed games get none."""
+    return [e if e.note == NOTE_POSTPONED else
+            replace(e, recording_url=find_video(e.game, videos, "game"), highlights_url=find_video(e.game, videos, "highlights"))
+            for e in entries]
