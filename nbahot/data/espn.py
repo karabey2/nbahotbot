@@ -15,6 +15,7 @@ import httpx
 from nbahot.data.base import Game, GameDetail, Play, PlayerLine
 
 BASE_URL = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba"
+STANDINGS_URL = "https://site.api.espn.com/apis/v2/sports/basketball/nba/standings"
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) nbaHOT/0.1"
 
 
@@ -144,6 +145,16 @@ class EspnProvider:
     def fetch_summary_raw(self, game_id: str) -> dict[str, Any]:
         return self._get("/summary", {"event": game_id})
 
+    def fetch_standings(self) -> dict[str, tuple[int, int]]:
+        """Current regular-season (wins, losses) of every team."""
+        raw = self._get_url(STANDINGS_URL, {})
+        result = {}
+        for conference in raw.get("children", []):
+            for entry in conference["standings"]["entries"]:
+                stats = {s["name"]: s.get("value") for s in entry["stats"]}
+                result[entry["team"]["abbreviation"]] = (int(stats.get("wins") or 0), int(stats.get("losses") or 0))
+        return result
+
     def list_games(self, game_date: date) -> list[Game]:
         return parse_scoreboard(self.fetch_scoreboard_raw(game_date))
 
@@ -151,9 +162,12 @@ class EspnProvider:
         return parse_summary(self.fetch_summary_raw(game_id))
 
     def _get(self, path: str, params: dict[str, str]) -> dict[str, Any]:
+        return self._get_url(BASE_URL + path, params)
+
+    def _get_url(self, url: str, params: dict[str, str]) -> dict[str, Any]:
         for attempt in range(1, self._retries + 1):
             try:
-                response = self._client.get(BASE_URL + path, params=params)
+                response = self._client.get(url, params=params)
                 response.raise_for_status()
                 return response.json()
             except (httpx.TransportError, httpx.HTTPStatusError):

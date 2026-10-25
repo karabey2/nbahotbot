@@ -21,6 +21,7 @@ from nbahot.data import cache
 from nbahot.data.base import GameDetail
 from nbahot.scoring.features import Features, compute_features
 from nbahot.scoring.scorer import DEFAULT_CONFIG, Rating, final_tier, load_config, rate
+from nbahot.scoring.standings import final_pcts, history_contexts
 from nbahot.scoring.stars import build_star_list
 
 # Share of games below tiers 2, 3, 4 (cumulative): 38% 💤, 35% 🔥, 20% 🔥🔥, ~7% 🔥🔥🔥
@@ -55,7 +56,7 @@ def tier_of(rating: Rating, thresholds: list[float]) -> int:
 
 
 def load_rows(seasons: list[int], config: dict) -> list[Row]:
-    """Rate every cached game. Stars of a season come from the previous season, like in production."""
+    """Rate every cached game. Stars and win-% priors come from the previous season, like in production."""
     details = {s: cache.load_season(s) for s in seasons}
     rows = []
     for season in seasons:
@@ -64,8 +65,10 @@ def load_rows(seasons: list[int], config: dict) -> list[Row]:
             path = cache.CACHE_DIR / str(season - 1)
             previous = cache.load_season(season - 1) if path.exists() else details[season]
         stars = {str(s["espn_id"]) for s in build_star_list(previous)}
+        priors = final_pcts(previous) if previous is not details[season] else {}
+        contexts = history_contexts(details[season], priors)
         for detail in details[season]:
-            features = compute_features(detail, stars)
+            features = compute_features(detail, stars, contexts.get(detail.game.id))
             rows.append(Row(season, detail, features, rate(features, config)))
     return rows
 

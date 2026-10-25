@@ -17,10 +17,12 @@ from nbahot.digest import DigestEntry, format_score
 from nbahot.scoring.features import compute_features
 from nbahot.scoring.personalize import personalize
 from nbahot.scoring.scorer import rate
+from nbahot.scoring.standings import MatchupContext, Record, context_for, table_before_night
 from nbahot.vk import ChannelVideo, find_video
 
 ROOT = Path(__file__).resolve().parents[1]
 FAVORITES_FILE = ROOT / "config" / "favorites.yaml"
+PRIORS_FILE = ROOT / "config" / "team_priors.yaml"
 ET = ZoneInfo("America/New_York")
 MSK = ZoneInfo("Europe/Moscow")
 
@@ -45,8 +47,15 @@ def night_to_report(now: datetime) -> date:
     return (now.astimezone(ET) - timedelta(hours=12)).date()
 
 
-def rate_game(detail: GameDetail, config: dict, favorites: dict, stars: set[str]) -> DigestEntry:
-    rating = rate(compute_features(detail, stars), config)
+def load_priors(path: Path = PRIORS_FILE) -> dict[str, float]:
+    if not path.exists():
+        return {}
+    return (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("win_pct") or {}
+
+
+def rate_game(detail: GameDetail, config: dict, favorites: dict, stars: set[str],
+              context: MatchupContext | None = None) -> DigestEntry:
+    rating = rate(compute_features(detail, stars, context), config)
     personal = personalize(rating, detail, favorites, config["tiers"])
     last = detail.plays[-1]
     return DigestEntry(detail.game, personal, format_score(last.home_score, last.away_score),
@@ -59,24 +68,41 @@ def is_favorite_team(game: Game, favorites: dict) -> bool:
 
 def collect_entries(provider: EspnProvider, night: date, config: dict, favorites: dict, stars: set[str],
                     pending_note: str) -> list[DigestEntry]:
+    games = provider.list_games(night)
+    details: dict[str, GameDetail] = {}
+    for game in games:
+        if game.is_final and not game.is_postponed:
+            try:
+                detail = provider.get_game_detail(game.id)
+            except httpx.HTTPStatusError:  # ESPN has no summary for a few games
+                continue
+            if detail.plays:
+                details[game.id] = detail
+    contexts = standings_contexts(provider, games, list(details.values()))
+
     entries = []
-    for game in provider.list_games(night):
+    for game in games:
         favorite = is_favorite_team(game, favorites)
         if game.is_postponed:
             entries.append(DigestEntry(game, note=NOTE_POSTPONED, favorite_team=favorite))
-            continue
-        if not game.is_final:
+        elif not game.is_final:
             entries.append(DigestEntry(game, note=pending_note, favorite_team=favorite))
-            continue
-        try:
-            detail = provider.get_game_detail(game.id)
-        except httpx.HTTPStatusError:  # ESPN has no summary for a few games
-            detail = None
-        if detail is None or not detail.plays:
+        elif game.id not in details:
             entries.append(DigestEntry(game, note=NOTE_NO_DATA, favorite_team=favorite))
-            continue
-        entries.append(rate_game(detail, config, favorites, stars))
+        else:
+            entries.append(rate_game(details[game.id], config, favorites, stars, contexts.get(game.id)))
     return entries
+
+
+def standings_contexts(provider: EspnProvider, games: list[Game], night: list[GameDetail]) -> dict[str, MatchupContext]:
+    """Standings before the night for every game; empty (no bonus) if ESPN standings are unavailable."""
+    try:
+        current = {team: Record(w, l) for team, (w, l) in provider.fetch_standings().items()}
+    except (httpx.HTTPError, KeyError, ValueError) as exc:
+        print(f"standings unavailable, rating without them: {type(exc).__name__}")
+        return {}
+    table, priors = table_before_night(current, night), load_priors()
+    return {g.id: context_for(g.home, g.away, table, priors) for g in games}
 
 
 def morning_cutoff(night: date, morning_utc: time) -> datetime:

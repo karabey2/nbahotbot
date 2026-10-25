@@ -10,6 +10,7 @@ import re
 from dataclasses import dataclass
 
 from nbahot.data.base import QUARTER_SECONDS, REGULATION_PERIODS, GameDetail, PlayerLine
+from nbahot.scoring.standings import MatchupContext, is_race
 
 CLUTCH_START = REGULATION_PERIODS * QUARTER_SECONDS - 5 * 60  # last 5 minutes of regulation
 CLOSE_MARGIN = 5
@@ -35,6 +36,8 @@ class Features:
     stars_played: int = 0  # big names who stepped on the floor
     best_star_points: int = 0
     star_triple_doubles: int = 0
+    matchup_weaker_pct: float | None = None  # win % of the weaker team before the game
+    race: bool = False  # late season, both teams fighting for the same places
 
 
 def clean_scores(values: list[int]) -> list[int]:
@@ -50,7 +53,8 @@ def clean_scores(values: list[int]) -> list[int]:
     return cleaned
 
 
-def compute_features(detail: GameDetail, stars: set[str] = frozenset()) -> Features:
+def compute_features(detail: GameDetail, stars: set[str] = frozenset(),
+                     context: MatchupContext | None = None) -> Features:
     plays = detail.plays
     if not plays:
         raise ValueError(f"game {detail.game.id} has no play-by-play")
@@ -117,6 +121,8 @@ def compute_features(detail: GameDetail, stars: set[str] = frozenset()) -> Featu
         stars_played=len(star_lines),
         best_star_points=max((p.points for p in star_lines), default=0),
         star_triple_doubles=sum(_is_triple_double(p) for p in star_lines),
+        matchup_weaker_pct=context.weaker_pct if context else None,
+        race=bool(context and is_race(context, detail.game.home, detail.game.away)),
     )
 
 

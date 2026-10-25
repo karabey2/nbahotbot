@@ -113,6 +113,9 @@ class FakeProvider:
     def list_games(self, night):
         return self.games
 
+    def fetch_standings(self):
+        return {}
+
     def get_game_detail(self, game_id):
         if game_id not in self.details:
             raise httpx.HTTPStatusError("404", request=httpx.Request("GET", "https://x"), response=httpx.Response(404))

@@ -21,11 +21,11 @@ class Rating:
     tier: int
     game_score: float  # weighted features only, without bonuses
     cosmic_reasons: tuple[str, ...]
-    star_bonus: float = 0.0  # part of `score` that came from big names; never counts towards tier 5
+    soft_bonus: float = 0.0  # part of `score` from big names and standings; never counts towards tier 5
 
     @property
     def cosmic_score(self) -> float:
-        return self.score - self.star_bonus
+        return self.score - self.soft_bonus
 
 
 def load_config(path: Path = DEFAULT_CONFIG) -> dict[str, Any]:
@@ -77,6 +77,17 @@ def star_bonus(features: Features, config: dict[str, Any]) -> float:
     return min(points, spec["max"])
 
 
+def matchup_bonus(features: Features, config: dict[str, Any]) -> float:
+    """Regular season only: strong opponents, or a late-season race between them."""
+    spec = config.get("matchup")
+    if not spec or features.season_type != 2 or features.matchup_weaker_pct is None:
+        return 0.0
+    quality = spec["quality"]
+    points = quality["max"] * normalize(features.matchup_weaker_pct, quality["lo"], quality["hi"])
+    points += spec["race"] if features.race else 0
+    return min(points, spec["max"])
+
+
 def cosmic_reasons(features: Features, config: dict[str, Any]) -> tuple[str, ...]:
     reasons = []
     for name, rule in config["cosmic"].items():
@@ -107,7 +118,7 @@ def final_tier(rating: Rating, thresholds: list[float]) -> int:
 
 def rate(features: Features, config: dict[str, Any]) -> Rating:
     base = game_score(features, config)
-    without_stars = min(base + bonus(features, config), 100.0)
-    score = min(without_stars + star_bonus(features, config), 100.0)
+    without_stars = min(base + bonus(features, config), 100.0)  # what tier 5 is judged on
+    score = min(without_stars + star_bonus(features, config) + matchup_bonus(features, config), 100.0)
     rating = Rating(score, 0, base, cosmic_reasons(features, config), score - without_stars)
-    return Rating(score, final_tier(rating, config["tiers"]), base, rating.cosmic_reasons, rating.star_bonus)
+    return Rating(score, final_tier(rating, config["tiers"]), base, rating.cosmic_reasons, rating.soft_bonus)

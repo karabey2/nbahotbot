@@ -140,14 +140,14 @@ def test_star_bonus_is_small_and_capped():
     plain = rate(compute_features(detail), CONFIG)
     starry = rate(compute_features(detail, {"10", "11", "12"}), CONFIG)
     assert 0 < starry.score - plain.score <= CONFIG["stars"]["max"]
-    assert starry.star_bonus == pytest.approx(starry.score - plain.score)
+    assert starry.soft_bonus == pytest.approx(starry.score - plain.score)
 
 
 def test_star_bonus_never_makes_a_game_cosmic():
     t5 = CONFIG["tiers"][-1]
-    rating = Rating(t5 + 2, 0, 50, ("walk_off",), star_bonus=5)  # cosmic only thanks to stars
+    rating = Rating(t5 + 2, 0, 50, ("walk_off",), soft_bonus=5)  # cosmic only thanks to stars
     assert final_tier(rating, CONFIG["tiers"]) == 4
-    assert final_tier(Rating(t5 + 2, 0, 50, ("walk_off",), star_bonus=1), CONFIG["tiers"]) == 5
+    assert final_tier(Rating(t5 + 2, 0, 50, ("walk_off",), soft_bonus=1), CONFIG["tiers"]) == 5
 
 
 # --- personalization
@@ -230,3 +230,53 @@ def test_hof_table_parsing_and_espn_matching():
     assert matched["Nikola Jokić"] == ("3112335", "Nikola Jokic")
     assert matched["Jaren Jackson Jr."][0] == "4277961"
     assert missing == ["Retired Guy"]
+
+
+# --- standings before the game
+
+def finished(game_id: str, hour: int, home: str, away: str, home_wins: bool, season_type: int = 2) -> GameDetail:
+    plays = [Play(1, 720, 0, 0, False, None, "", None), Play(4, 0, 101 if home_wins else 99, 100, True, None, "", None)]
+    return GameDetail(Game(game_id, START + timedelta(hours=hour), home, away, True), plays, season_type=season_type)
+
+
+def test_history_contexts_use_records_before_each_game():
+    from nbahot.scoring.standings import history_contexts
+
+    games = [finished("g1", 0, "BOS", "NY", True), finished("g2", 24, "BOS", "MIA", True), finished("g3", 48, "NY", "BOS", False)]
+    contexts = history_contexts(games, priors={})
+    assert contexts["g1"].home_pct == 0.5 and contexts["g1"].min_games == 0
+    assert contexts["g3"].away_pct == pytest.approx((2 + 5) / 12)  # BOS 2-0 before g3, pulled towards 0.5
+    assert contexts["g3"].away_rank == 1
+
+
+def test_live_standings_take_last_night_back_out():
+    from nbahot.scoring.standings import Record, table_before_night
+
+    current = {"BOS": Record(10, 3), "NY": Record(6, 7)}
+    table = table_before_night(current, [finished("g", 0, "NY", "BOS", home_wins=False)])
+    assert table == {"BOS": Record(9, 3), "NY": Record(6, 6)}
+
+
+def test_race_needs_late_season_same_conference_and_same_zone():
+    from nbahot.scoring.standings import MatchupContext, is_race
+
+    late = MatchupContext(0.55, 0.54, home_rank=7, away_rank=6, min_games=70)
+    assert is_race(late, "MIA", "ORL")
+    assert not is_race(late, "MIA", "DEN")  # different conferences
+    assert not is_race(MatchupContext(0.55, 0.54, 7, 6, min_games=40), "MIA", "ORL")  # too early
+    assert not is_race(MatchupContext(0.7, 0.3, 1, 14, min_games=70), "MIA", "ORL")  # leader vs bottom
+
+
+def test_matchup_bonus_is_regular_season_only_and_never_cosmic():
+    from nbahot.scoring.scorer import matchup_bonus
+    from nbahot.scoring.standings import MatchupContext
+
+    strong = MatchupContext(0.72, 0.70, 1, 2, min_games=70)
+    detail = synthetic([(0, 0, 0), (2880, 101, 99)])
+    regular = compute_features(detail, context=strong)
+    assert matchup_bonus(regular, CONFIG) == CONFIG["matchup"]["max"]
+    playoff = compute_features(GameDetail(detail.game, detail.plays, season_type=3), context=strong)
+    assert matchup_bonus(playoff, CONFIG) == 0
+    weak = compute_features(detail, context=MatchupContext(0.72, 0.40, 1, 14, min_games=70))
+    assert matchup_bonus(weak, CONFIG) == 0
+    assert rate(regular, CONFIG).soft_bonus >= CONFIG["matchup"]["max"]

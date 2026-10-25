@@ -42,8 +42,17 @@ stars:
   triple_double: 2
   max: 8
 
+# Regular season: standings before the game (known before tip-off, not a spoiler).
+# quality: win % of the weaker of the two teams; race: last ~17 games, both teams fighting
+# for the same places in a conference (top seed, playoffs/play-in line, play-in/vacation line).
+# Never lifts a game to tier 5.
+matchup:
+  quality: {lo: 0.50, hi: 0.68, max: 4}
+  race: 2
+  max: 5
+
 # Minimum score for tiers 2..5 (tier 1 below the first threshold).
-tiers: [11.6, 39.9, 67.3, 87.8]
+tiers: [12.0, 40.3, 67.9, 87.8]
 
 # Tier 5 additionally requires at least one exceptional event, so that a game that is
 # merely "good everywhere" cannot become cosmic.
