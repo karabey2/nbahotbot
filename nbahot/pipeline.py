@@ -49,7 +49,7 @@ def rate_game(detail: GameDetail, config: dict, favorites: dict, stars: set[str]
     rating = rate(compute_features(detail, stars), config)
     personal = personalize(rating, detail, favorites, config["tiers"])
     last = detail.plays[-1]
-    return DigestEntry(detail.game, personal, format_score(last.away_score, last.home_score),
+    return DigestEntry(detail.game, personal, format_score(last.home_score, last.away_score),
                        end_utc=detail.end_utc, favorite_team=is_favorite_team(detail.game, favorites))
 
 

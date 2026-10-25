@@ -88,5 +88,4 @@ def test_links_are_attached_and_rendered():
     assert entries[0].recording_url.endswith("rec") and entries[0].highlights_url.endswith("hl")
     assert entries[1].recording_url is None
     text = format_digest(date(2026, 10, 25), entries[:1])
-    assert '<a href="https://vkvideo.ru/video-1_rec">▶️</a>' in text
-    assert '<a href="https://vkvideo.ru/video-1_hl">🎞</a>' in text
+    assert '<a href="https://vkvideo.ru/video-1_rec">запись</a> · <a href="https://vkvideo.ru/video-1_hl">обзор</a>' in text

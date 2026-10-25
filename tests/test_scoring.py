@@ -194,19 +194,24 @@ def entry(home, away, hour, tier, favorite=False, score=None):
     return DigestEntry(game, rating, score)
 
 
-def test_digest_orders_by_favorite_then_tip_off_and_hides_scores():
+def test_digest_groups_by_tier_favorites_first_and_hides_scores():
     text = format_digest(date(2026, 10, 26), [
-        entry("BOS", "LAL", 2, 1, score="LAL 90 — 130 BOS"),
-        entry("MIA", "NY", 1, 5, score="NY 101 — 100 MIA"),
-        entry("MIN", "DEN", 3, 3, favorite=True, score="DEN 99 — 98 MIN"),
+        entry("BOS", "LAL", 2, 1, score="130 : 90 "),
+        entry("MIA", "NY", 1, 5, score="100 : 101"),
+        entry("DEN", "SA", 0, 3, score=" 98 : 99 "),
+        entry("MIN", "DEN", 3, 3, favorite=True, score=" 99 : 98 "),
     ])
-    rows = [line for line in text.splitlines() if "<code>" in line]
-    assert rows[0].startswith("⭐") and "DEN" in rows[0]
-    assert "NY" in rows[1]
-    assert "LAL" in rows[2]
-    assert "ночь на 26 октября" in text
+    lines = text.splitlines()
+    assert lines[0] == "🏀 <b>НБА · ночь на 26 октября</b> · 4 матча"
+    headers = [line for line in lines if line.startswith(("🚀", "🔥", "💤"))]
+    assert headers == ["🚀 <b>Космос</b>", "🔥🔥 <b>Хороший матч</b>", "💤 <b>Можно пропустить</b>"]
+    good = lines[lines.index("🔥🔥 <b>Хороший матч</b>") + 1:]
+    assert good[0] == "⭐ Миннесота Тимбервулвз — Денвер Наггетс"  # favorite first despite the later tip-off
+    assert good[2] == "Денвер Наггетс — Сан-Антонио Спёрс"
+    assert "Майами Хит — Нью-Йорк Никс" in text  # home team first
     body = re.sub(r"<tg-spoiler>.*?</tg-spoiler>", "", text.split("\n", 1)[1])
     assert not re.search(r"\d", body)
+    assert text.count("<tg-spoiler>") == 4
 
 
 # --- Hall of Fame probability table

@@ -59,7 +59,7 @@ def build_message(run: str, night: date, bot: dict) -> str | None:
     if run == "morning":
         return format_digest(night_of, entries)
     late_entries = select_late(entries, morning_cutoff(night, morning))
-    return format_digest(night_of, late_entries, title_suffix=", дополнение") if late_entries else None
+    return format_digest(night_of, late_entries, title_suffix=" · дополнение") if late_entries else None
 
 
 def main() -> None:

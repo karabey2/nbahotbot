@@ -6,6 +6,8 @@ nothing that reaches logs or tracebacks contains the token.
 
 from __future__ import annotations
 
+import html
+import re
 import time
 from typing import Any
 
@@ -17,6 +19,12 @@ MAX_MESSAGE_LENGTH = 4096
 
 class TelegramError(RuntimeError):
     pass
+
+
+def visible_length(text: str) -> int:
+    """Length Telegram checks against the limit: text without markup, in UTF-16 code units."""
+    plain = html.unescape(re.sub(r"<[^>]+>", "", text))
+    return len(plain.encode("utf-16-le")) // 2
 
 
 class TelegramClient:
@@ -45,10 +53,11 @@ class TelegramClient:
             raise TelegramError(f"{method}: {response.status_code} {data.get('description', 'unexpected response')}")
         raise AssertionError("unreachable")
 
-    def send_message(self, chat_id: str | int, html: str) -> dict:
-        if len(html) > MAX_MESSAGE_LENGTH:
-            raise TelegramError(f"message is {len(html)} characters, the limit is {MAX_MESSAGE_LENGTH}")
-        return self.call("sendMessage", chat_id=chat_id, text=html, parse_mode="HTML",
+    def send_message(self, chat_id: str | int, text: str) -> dict:
+        length = visible_length(text)
+        if length > MAX_MESSAGE_LENGTH:
+            raise TelegramError(f"message is {length} characters, the limit is {MAX_MESSAGE_LENGTH}")
+        return self.call("sendMessage", chat_id=chat_id, text=text, parse_mode="HTML",
                          link_preview_options={"is_disabled": True})
 
     def get_me(self) -> dict:

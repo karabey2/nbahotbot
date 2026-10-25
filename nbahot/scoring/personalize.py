@@ -36,7 +36,8 @@ def personalize(rating: Rating, detail: GameDetail, favorites: dict[str, Any], t
     for fav in favorites.get("players") or []:
         line = by_id.get(str(fav.get("espn_id")))
         if line is not None:
-            (played if line.played else missing).append(fav["name"])
+            # "ru" is the name in the genitive for the digest ("без Леброна"), optional
+            (played if line.played else missing).append(fav["name"] if line.played else fav.get("ru") or fav["name"])
 
     spec = favorites.get("bonus") or {}
     extra = spec.get("team", 0) * len(teams) + spec.get("player", 0) * len(played)

@@ -1,4 +1,8 @@
-"""Spoiler-free nightly digest text (Telegram HTML)."""
+"""Spoiler-free nightly digest text (Telegram HTML).
+
+Games are grouped by tier: the tier is visible anyway, so the grouping reveals nothing more.
+Inside a group favorites go first, then games by tip-off time.
+"""
 
 from __future__ import annotations
 
@@ -8,17 +12,26 @@ from html import escape
 
 from nbahot.data.base import Game
 from nbahot.scoring.personalize import PersonalRating
+from nbahot.teams import ru_name
 
-TIER_LABELS = {5: "🚀", 4: "🔥🔥🔥", 3: "🔥🔥", 2: "🔥", 1: "💤"}
+TIERS = {
+    5: ("🚀", "Космос"),
+    4: ("🔥🔥🔥", "Обязательно к просмотру"),
+    3: ("🔥🔥", "Хороший матч"),
+    2: ("🔥", "Хватит обзора"),
+    1: ("💤", "Можно пропустить"),
+}
+TIER_LABELS = {tier: emoji for tier, (emoji, _) in TIERS.items()}
 MONTHS = ["января", "февраля", "марта", "апреля", "мая", "июня",
           "июля", "августа", "сентября", "октября", "ноября", "декабря"]
+INDENT = "      "
 
 
 @dataclass(frozen=True)
 class DigestEntry:
     game: Game
     rating: PersonalRating | None = None  # None while the game is not rated
-    final_score: str | None = None  # "112 : 108" (away : home), shown only under a spoiler
+    final_score: str | None = None  # "112 : 108" (home : away), shown only under a spoiler
     note: str | None = None  # shown instead of a tier: still playing, no data, postponed
     end_utc: datetime | None = None
     favorite_team: bool = False  # known before the game ends, so pending games get ⭐ too
@@ -30,31 +43,54 @@ class DigestEntry:
         return self.favorite_team or bool(self.rating and self.rating.is_favorite)
 
 
-def format_score(away: int, home: int) -> str:
+def format_score(home: int, away: int) -> str:
     # Fixed width, so the size of the spoiler block does not hint at a low- or high-scoring game.
-    return f"{away:>3} : {home:<3}"
+    return f"{home:>3} : {away:<3}"
+
+
+def games_word(n: int) -> str:
+    if n % 10 == 1 and n % 100 != 11:
+        return "матч"
+    if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
+        return "матча"
+    return "матчей"
+
+
+def format_game(entry: DigestEntry, with_note: bool = False) -> str:
+    star = "⭐ " if entry.is_favorite else ""
+    title = f"{star}{escape(ru_name(entry.game.home))} — {escape(ru_name(entry.game.away))}"
+    if entry.rating and entry.rating.missing_players:
+        title += f" · <i>без {escape(', '.join(entry.rating.missing_players))}</i>"
+    if with_note and entry.note:
+        title += f" · {escape(entry.note)}"
+
+    details = []
+    if entry.recording_url:
+        details.append(f'<a href="{escape(entry.recording_url)}">запись</a>')
+    if entry.highlights_url:
+        details.append(f'<a href="{escape(entry.highlights_url)}">обзор</a>')
+    if entry.final_score:
+        # One spoiler per game: revealing one score must not reveal the others.
+        details.append(f"<tg-spoiler>{escape(entry.final_score)}</tg-spoiler>")
+    return title + (f"\n{INDENT}" + " · ".join(details) if details else "")
 
 
 def format_digest(night_of: date, entries: list[DigestEntry], title_suffix: str = "") -> str:
     """`night_of` is the Moscow date the games were played into, e.g. 26 for the night of 25→26."""
-    title = f"🏀 <b>НБА, ночь на {night_of.day} {MONTHS[night_of.month - 1]}</b>{title_suffix}"
+    suffix = title_suffix or (f" · {len(entries)} {games_word(len(entries))}" if entries else "")
+    title = f"🏀 <b>НБА · ночь на {night_of.day} {MONTHS[night_of.month - 1]}</b>{suffix}"
     if not entries:
         return f"{title}\n\nМатчей не было."
 
-    lines = [title, ""]
-    # Favorites first, then by tip-off. Never by rating: the order must not hint at anything.
-    for entry in sorted(entries, key=lambda e: (not e.is_favorite, e.game.start_utc)):
-        star = "⭐ " if entry.is_favorite else ""
-        label = TIER_LABELS[entry.rating.tier] if entry.rating else escape(entry.note or "")
-        line = f"{star}<code>{entry.game.away + ' — ' + entry.game.home:<12}</code> {label}"
-        if entry.recording_url:
-            line += f'  <a href="{escape(entry.recording_url)}">▶️</a>'
-        if entry.highlights_url:
-            line += f'  <a href="{escape(entry.highlights_url)}">🎞</a>'
-        if entry.final_score:
-            # One spoiler per game: revealing one score must not reveal the others.
-            line += f"  <tg-spoiler>{escape(entry.final_score)}</tg-spoiler>"
-        if entry.rating and entry.rating.missing_players:
-            line += f"  <i>(без {escape(', '.join(entry.rating.missing_players))})</i>"
-        lines.append(line)
-    return "\n".join(lines)
+    def order(e: DigestEntry):
+        return not e.is_favorite, e.game.start_utc
+
+    sections = [title]
+    for tier, (emoji, name) in sorted(TIERS.items(), reverse=True):
+        group = sorted((e for e in entries if e.rating and e.rating.tier == tier), key=order)
+        if group:
+            sections.append(f"{emoji} <b>{name}</b>\n" + "\n".join(format_game(e) for e in group))
+    unrated = sorted((e for e in entries if not e.rating), key=order)
+    if unrated:
+        sections.append("<b>Без оценки</b>\n" + "\n".join(format_game(e, with_note=True) for e in unrated))
+    return "\n\n".join(sections)

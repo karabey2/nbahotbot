@@ -144,7 +144,9 @@ def test_each_score_has_its_own_spoiler():
         rated("a", start, start + timedelta(hours=2)),
         rated("b", start + timedelta(hours=1), start + timedelta(hours=3)),
         DigestEntry(Game("c", start, "MIN", "DEN", False), note="⏳ оценка в 10:00", favorite_team=True),
-    ], title_suffix=", дополнение")
+    ], title_suffix=" · дополнение")
     assert text.count("<tg-spoiler>") == 2
-    assert "дополнение" in text.splitlines()[0]
-    assert text.splitlines()[2].startswith("⭐") and "⏳ оценка в 10:00" in text.splitlines()[2]
+    assert text.splitlines()[0] == "🏀 <b>НБА · ночь на 26 октября</b> · дополнение"
+    pending = next(line for line in text.splitlines() if "Миннесота" in line)
+    assert pending.startswith("⭐") and pending.endswith("⏳ оценка в 10:00")
+    assert "<b>Без оценки</b>" in text
