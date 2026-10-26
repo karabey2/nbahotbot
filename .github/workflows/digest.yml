@@ -2,21 +2,22 @@ name: NBA digest
 
 on:
   schedule:
-    # UTC. Keep in sync with config/bot.yaml. GitHub may start scheduled runs a few minutes late.
-    - cron: "0 5 * * *"   # 08:00 MSK: digest of the night
-    - cron: "0 7 * * *"   # 10:00 MSK: games still going at 08:00, if any
+    # UTC (Moscow = UTC+3). GitHub often starts scheduled runs late, especially at the top of
+    # the hour, so there are several runs off the hour: the first one that runs sends and pins
+    # the digest, later ones only fill in games that were still going. 08:05-11:35 MSK.
+    - cron: "5,35 5-8 * * *"
   workflow_dispatch:
     inputs:
-      run:
-        description: Which digest to send
-        type: choice
-        options: [morning, late]
-        default: morning
+      force_new:
+        description: Send a new message even if tonight's digest is already pinned
+        type: boolean
+        default: false
 
 jobs:
   send:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    concurrency: digest  # never two runs at once, so the digest cannot be sent twice
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -25,10 +26,10 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - run: pip install -e .  # editable: the code reads config/ relative to the repository
-      - name: Send digest
+      - name: Send or update digest
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           VK_SERVICE_TOKEN: ${{ secrets.VK_SERVICE_TOKEN }}
-          RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.run || (github.event.schedule == '0 5 * * *' && 'morning' || 'late') }}
-        run: python scripts/send_digest.py --run "$RUN"
+          FORCE_NEW: ${{ inputs.force_new && '--force-new' || '' }}
+        run: python scripts/send_digest.py $FORCE_NEW

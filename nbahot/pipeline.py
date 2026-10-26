@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -28,8 +28,6 @@ MSK = ZoneInfo("Europe/Moscow")
 
 NOTE_NO_DATA = "❔ нет данных"
 NOTE_POSTPONED = "перенесён"
-# A game that tipped off this close to the morning run was most likely not over by then.
-LATE_GAME_WINDOW = timedelta(hours=3)
 
 
 def load_favorites(path: Path = FAVORITES_FILE) -> dict[str, Any]:
@@ -103,24 +101,6 @@ def standings_contexts(provider: EspnProvider, games: list[Game], night: list[Ga
         return {}
     table, priors = table_before_night(current, night), load_priors()
     return {g.id: context_for(g.home, g.away, table, priors) for g in games}
-
-
-def morning_cutoff(night: date, morning_utc: time) -> datetime:
-    """Moment of the morning run for a given US game date (it happens the next calendar day)."""
-    return datetime.combine(night + timedelta(days=1), morning_utc, tzinfo=timezone.utc)
-
-
-def select_late(entries: list[DigestEntry], cutoff: datetime) -> list[DigestEntry]:
-    """What the late run reports: games the morning digest could not rate yet.
-
-    Rated games count if they ended after the morning run. Games without a rating (still
-    playing, no data) count if they tipped off late enough to have been unfinished then.
-    Postponed games were already reported in the morning.
-    """
-    late_tip_off = cutoff - LATE_GAME_WINDOW
-    return [e for e in entries
-            if (e.rating and e.end_utc and e.end_utc >= cutoff)
-            or (e.rating is None and e.note != NOTE_POSTPONED and e.game.start_utc >= late_tip_off)]
 
 
 def attach_videos(entries: list[DigestEntry], videos: list[ChannelVideo]) -> list[DigestEntry]:

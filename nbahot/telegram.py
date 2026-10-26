@@ -27,6 +27,12 @@ def visible_length(text: str) -> int:
     return len(plain.encode("utf-16-le")) // 2
 
 
+def check_length(text: str) -> None:
+    length = visible_length(text)
+    if length > MAX_MESSAGE_LENGTH:
+        raise TelegramError(f"message is {length} characters, the limit is {MAX_MESSAGE_LENGTH}")
+
+
 class TelegramClient:
     def __init__(self, token: str, client: httpx.Client | None = None, retries: int = 3) -> None:
         self._token = token
@@ -53,12 +59,24 @@ class TelegramClient:
             raise TelegramError(f"{method}: {response.status_code} {data.get('description', 'unexpected response')}")
         raise AssertionError("unreachable")
 
-    def send_message(self, chat_id: str | int, text: str) -> dict:
-        length = visible_length(text)
-        if length > MAX_MESSAGE_LENGTH:
-            raise TelegramError(f"message is {length} characters, the limit is {MAX_MESSAGE_LENGTH}")
+    def send_message(self, chat_id: str | int, text: str, silent: bool = False) -> dict:
+        check_length(text)
         return self.call("sendMessage", chat_id=chat_id, text=text, parse_mode="HTML",
+                         link_preview_options={"is_disabled": True}, disable_notification=silent)
+
+    def edit_message(self, chat_id: str | int, message_id: int, text: str) -> dict:
+        check_length(text)
+        return self.call("editMessageText", chat_id=chat_id, message_id=message_id, text=text, parse_mode="HTML",
                          link_preview_options={"is_disabled": True})
+
+    def get_chat(self, chat_id: str | int) -> dict:
+        return self.call("getChat", chat_id=chat_id)
+
+    def pin_message(self, chat_id: str | int, message_id: int) -> None:
+        self.call("pinChatMessage", chat_id=chat_id, message_id=message_id, disable_notification=True)
+
+    def unpin_message(self, chat_id: str | int, message_id: int) -> None:
+        self.call("unpinChatMessage", chat_id=chat_id, message_id=message_id)
 
     def get_me(self) -> dict:
         return self.call("getMe")

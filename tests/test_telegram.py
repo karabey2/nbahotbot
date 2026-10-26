@@ -8,8 +8,9 @@ import pytest
 from nbahot.data.base import Game
 from nbahot.data.espn import parse_summary
 from nbahot.digest import DigestEntry, format_digest
-from nbahot.pipeline import (NOTE_NO_DATA, NOTE_POSTPONED, collect_entries, morning_cutoff, night_to_report,
-                             select_late)
+from nbahot.delivery import decide, is_loud, plain_text
+from nbahot.digest import night_title
+from nbahot.pipeline import NOTE_NO_DATA, NOTE_POSTPONED, collect_entries, night_to_report
 from nbahot.scoring.personalize import PersonalRating
 from nbahot.scoring.scorer import load_config
 from nbahot.telegram import TelegramClient, TelegramError
@@ -35,7 +36,7 @@ def test_send_message_uses_html_and_no_link_previews():
     client_with(handler).send_message(42, "<b>hi</b>")
     assert seen["path"].endswith("/sendMessage")
     assert seen["body"] == {"chat_id": 42, "text": "<b>hi</b>", "parse_mode": "HTML",
-                            "link_preview_options": {"is_disabled": True}}
+                            "link_preview_options": {"is_disabled": True}, "disable_notification": False}
 
 
 def test_errors_never_contain_the_token():
@@ -91,17 +92,44 @@ def rated(game_id: str, start: datetime, end: datetime, tier: int = 3) -> Digest
     return DigestEntry(game, PersonalRating(tier, 50, (), (), ()), "100 : 99 ", end_utc=end)
 
 
-def test_late_run_picks_only_games_unfinished_in_the_morning():
-    night = date(2026, 10, 25)
-    cutoff = morning_cutoff(night, datetime.strptime("05:00", "%H:%M").time())
-    assert cutoff == datetime(2026, 10, 26, 5, 0, tzinfo=UTC)
-    early = rated("early", cutoff - timedelta(hours=7), cutoff - timedelta(hours=5))
-    late = rated("late", cutoff - timedelta(hours=2), cutoff + timedelta(minutes=20))
-    still_playing = DigestEntry(Game("live", cutoff - timedelta(hours=2), "A", "B", False), note="⏳")
-    postponed = DigestEntry(Game("pp", cutoff - timedelta(hours=1), "C", "D", False), note=NOTE_POSTPONED)
-    old_no_data = DigestEntry(Game("nd", cutoff - timedelta(hours=8), "E", "F", True), note=NOTE_NO_DATA)
-    picked = select_late([early, late, still_playing, postponed, old_no_data], cutoff)
-    assert [e.game.id for e in picked] == ["late", "live"]
+def test_first_run_sends_later_runs_update_or_skip():
+    night_of = date(2026, 10, 26)
+    start = datetime(2026, 10, 25, 23, 0, tzinfo=UTC)
+    pending = DigestEntry(Game("c", start, "MIN", "DEN", False), note="⏳ оценка появится здесь позже")
+    done = rated("c", start, start + timedelta(hours=2))
+    morning = plain_text(format_digest(night_of, [rated("a", start, start), pending]))
+    later = plain_text(format_digest(night_of, [rated("a", start, start), done]))
+    title = night_title(night_of)
+
+    assert decide(None, title, morning) == "send"                     # nothing pinned yet
+    assert decide("🏀 НБА · ночь на 25 октября · 8 матчей", title, morning) == "send"  # yesterday's pinned
+    assert decide(morning, title, morning) == "skip"                  # nothing changed yet
+    assert decide(morning, title, later) == "update"                  # a pending game got its tier
+    assert decide(later, title, later) == "skip"                      # complete: never touched again
+
+
+def test_only_strong_nights_or_favorites_make_a_sound():
+    start = datetime(2026, 10, 25, 23, 0, tzinfo=UTC)
+    assert not is_loud([rated("a", start, start, tier=3)])
+    assert is_loud([rated("a", start, start, tier=4)])
+    assert is_loud([DigestEntry(Game("b", start, "MIN", "DEN", False), note="⏳", favorite_team=True)])
+
+
+def test_pin_and_edit_requests():
+    calls = []
+
+    def handler(request):
+        calls.append((request.url.path.rsplit("/", 1)[-1], json.loads(request.content)))
+        return httpx.Response(200, json={"ok": True, "result": True})
+
+    client = client_with(handler)
+    client.send_message(1, "x", silent=True)
+    client.pin_message(1, 7)
+    client.edit_message(1, 7, "y")
+    assert calls[0] == ("sendMessage", {"chat_id": 1, "text": "x", "parse_mode": "HTML",
+                                        "link_preview_options": {"is_disabled": True}, "disable_notification": True})
+    assert calls[1] == ("pinChatMessage", {"chat_id": 1, "message_id": 7, "disable_notification": True})
+    assert calls[2][0] == "editMessageText" and calls[2][1]["message_id"] == 7
 
 
 # --- collecting a night

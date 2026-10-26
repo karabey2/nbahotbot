@@ -75,10 +75,16 @@ def format_game(entry: DigestEntry, with_note: bool = False) -> str:
     return title + (f"\n{INDENT}" + " · ".join(details) if details else "")
 
 
+def night_title(night_of: date) -> str:
+    """Plain first words of a night's digest; also identifies the pinned digest of that night."""
+    return f"🏀 НБА · ночь на {night_of.day} {MONTHS[night_of.month - 1]}"
+
+
 def format_digest(night_of: date, entries: list[DigestEntry], title_suffix: str = "") -> str:
     """`night_of` is the Moscow date the games were played into, e.g. 26 for the night of 25→26."""
     suffix = title_suffix or (f" · {len(entries)} {games_word(len(entries))}" if entries else "")
-    title = f"🏀 <b>НБА · ночь на {night_of.day} {MONTHS[night_of.month - 1]}</b>{suffix}"
+    emoji, words = night_title(night_of).split(" ", 1)
+    title = f"{emoji} <b>{words}</b>{suffix}"
     if not entries:
         return f"{title}\n\nМатчей не было."
 

@@ -1,4 +1,0 @@
-# Daily runs of scripts/send_digest.py, in UTC. Moscow is UTC+3 all year.
-# Keep in sync with the cron lines in .github/workflows/digest.yml.
-morning_utc: "05:00"   # 08:00 MSK: digest of the night
-late_utc: "07:00"      # 10:00 MSK: games that were still going at 08:00 (sent only if there are any)
