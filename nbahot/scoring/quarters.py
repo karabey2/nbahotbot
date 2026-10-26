@@ -2,7 +2,8 @@
 
 Every regulation quarter gets a liveliness from 0 to 1: shooting efficiency (weighted most:
 good shooting matters more than lots of shots), how close the score was, lead changes and
-back-and-forth of the win probability (a team pulling away does not count). Each part is compared with the same quarter of other games
+back-and-forth of the win probability (a team pulling away does not count), and fewer
+free throws (a game that keeps stopping for fouls is tiring to watch). Each part is compared with the same quarter of other games
 (10th..90th percentile from past seasons, config/quarter_bounds.yaml), since a first quarter
 is naturally closer and calmer than a fourth.
 
@@ -21,7 +22,8 @@ import yaml
 from nbahot.scoring.features import Features, QuarterStats
 
 BOUNDS_FILE = Path(__file__).resolve().parents[2] / "config" / "quarter_bounds.yaml"
-COMPONENTS = ("true_shooting", "close_share", "swings", "wp_swing")
+COMPONENTS = ("true_shooting", "close_share", "swings", "wp_swing", "free_throws")
+LOWER_IS_BETTER = {"free_throws"}  # a quarter full of free throws keeps stopping
 
 
 def load_bounds(path: Path = BOUNDS_FILE) -> dict[int, dict[str, list[float]]]:
@@ -48,7 +50,8 @@ def liveliness(stats: QuarterStats, number: int, bounds: dict, weights: dict[str
         value, limits = getattr(stats, name), bounds.get(number, {}).get(name)
         if value is None or not limits or limits[1] <= limits[0]:
             continue
-        total += weight * min(max((value - limits[0]) / (limits[1] - limits[0]), 0.0), 1.0)
+        share = min(max((value - limits[0]) / (limits[1] - limits[0]), 0.0), 1.0)
+        total += weight * (1 - share if name in LOWER_IS_BETTER else share)
         weight_sum += weight
     return total / weight_sum if weight_sum else 0.5
 

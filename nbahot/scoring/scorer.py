@@ -96,7 +96,7 @@ def matchup_bonus(features: Features, config: dict[str, Any]) -> float:
 FEATURE_GROUPS = {
     "концовка": ("clutch_close_share", "clutch_swings", "decisive_seconds", "overtimes", "final_margin"),
     "ход игры": ("swings", "winner_max_deficit", "wp_movement", "wp_clutch_uncertainty", "winner_min_wp"),
-    "броски": ("true_shooting",),
+    "качество игры": ("true_shooting", "free_throw_rate"),
 }
 
 

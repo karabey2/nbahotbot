@@ -20,6 +20,9 @@ MIN_FIELD_GOALS = 10  # fewer shots than this (e.g. old cache without shot data)
 # marks shots differently (efficiency comes out at ~0.13), so implausible games get no efficiency.
 MIN_GAME_FIELD_GOALS = 120
 PLAUSIBLE_TRUE_SHOOTING = (0.35, 0.85)
+# Free throws make the game stop-and-go, except the intentional fouls of a tight finish:
+# those (last 3 minutes of regulation and overtime) are part of the drama and are not counted.
+LATE_FOULS_FROM = REGULATION_PERIODS * QUARTER_SECONDS - 3 * 60
 
 
 @dataclass(frozen=True)
@@ -29,6 +32,7 @@ class QuarterStats:
     close_share: float  # share of the quarter with the margin within QUARTER_CLOSE_MARGIN
     swings: int  # lead changes + ties
     wp_swing: float | None  # back-and-forth of win probability: total movement minus the net shift
+    free_throws: int = 0  # attempts, without the intentional fouls of a tight finish
 
 
 @dataclass(frozen=True)
@@ -55,6 +59,7 @@ class Features:
     race: bool = False  # late season, both teams fighting for the same places
     true_shooting: float | None = None  # both teams together, whole game
     quarters: tuple[QuarterStats, ...] = ()  # regulation quarters 1-4
+    free_throw_rate: float | None = None  # free throw attempts per field goal attempt, before the finish
 
 
 def clean_scores(values: list[int]) -> list[int]:
@@ -145,6 +150,7 @@ def compute_features(detail: GameDetail, stars: set[str] = frozenset(),
         matchup_weaker_pct=context.weaker_pct if context else None,
         race=bool(context and is_race(context, detail.game.home, detail.game.away)),
         true_shooting=game_ts,
+        free_throw_rate=free_throw_rate(plays) if game_ts is not None else None,
         quarters=quarter_stats(plays, margins, times, with_shooting=game_ts is not None),
     )
 
@@ -157,6 +163,16 @@ def true_shooting(plays: list[Play]) -> float | None:
         return None
     points = sum(p.points_attempted for p in plays if p.is_shot and p.is_scoring)
     return points / (2 * (fga + 0.44 * fta))
+
+
+def is_late_foul(play: Play) -> bool:
+    return play.elapsed_seconds >= LATE_FOULS_FROM
+
+
+def free_throw_rate(plays: list[Play]) -> float | None:
+    early = [p for p in plays if not is_late_foul(p)]
+    fga = sum(1 for p in early if p.points_attempted in (2, 3))
+    return sum(1 for p in early if p.points_attempted == 1) / fga if fga else None
 
 
 def quarter_stats(plays: list[Play], margins: list[int], times: list[float],
@@ -180,6 +196,8 @@ def quarter_stats(plays: list[Play], margins: list[int], times: list[float],
             # a blowout taking shape, not drama. Only movement that comes back counts.
             wp_swing=(sum(abs(b - a) for a, b in zip(wps, wps[1:])) - abs(wps[-1] - wps[0]))
             if len(wps) >= len(idx) * 0.9 else None,
+            free_throws=sum(1 for i in idx if plays[i].points_attempted == 1 and not is_late_foul(plays[i]))
+            if with_shooting else 0,
         ))
     return tuple(result)
 

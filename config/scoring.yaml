@@ -25,6 +25,9 @@ features:
   # --- quality of play: shooting efficiency of both teams (true shooting %); good shooting
   # matters more than lots of shots. p10 0.52 / median 0.58 / p90 0.64 in 2022-26.
   true_shooting:         {weight: 10, lo: 0.52, hi: 0.64}
+  # free throws per field goal attempt before the last 3 minutes: a game that keeps stopping
+  # for fouls is tiring (lower is better). p10 0.16 / median 0.24 / p90 0.33.
+  free_throw_rate:       {weight: 4,  lo: 0.33, hi: 0.16}
 
 bonuses:
   star_points: {lo: 40, hi: 70, max: 25}  # best individual scoring game
@@ -59,12 +62,12 @@ matchup:
 # Shooting efficiency weighs most. Opening quarters below dull_below are skipped if the rest
 # averages at least rest_at_least.
 quarters:
-  weights: {true_shooting: 0.4, close_share: 0.2, swings: 0.15, wp_swing: 0.25}
+  weights: {true_shooting: 0.35, close_share: 0.2, swings: 0.15, wp_swing: 0.15, free_throws: 0.15}
   dull_below: 0.3
   rest_at_least: 0.5
 
 # Minimum score for tiers 2..5 (tier 1 below the first threshold).
-tiers: [17.2, 42.0, 66.5, 86.5]
+tiers: [19.0, 42.9, 66.0, 84.2]
 
 # Tier 5 additionally requires at least one exceptional event, so that a game that is
 # merely "good everywhere" cannot become cosmic.

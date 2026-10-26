@@ -13,6 +13,9 @@
   wp_swing:
   - 0.886
   - 2.116
+  free_throws:
+  - 4
+  - 15
 2:
   true_shooting:
   - 0.4741
@@ -26,6 +29,9 @@
   wp_swing:
   - 0.666
   - 2.528
+  free_throws:
+  - 5
+  - 18
 3:
   true_shooting:
   - 0.4861
@@ -39,6 +45,9 @@
   wp_swing:
   - 0.262
   - 3.136
+  free_throws:
+  - 5
+  - 19
 4:
   true_shooting:
   - 0.4678
@@ -52,3 +61,6 @@
   wp_swing:
   - 0.006
   - 4.808
+  free_throws:
+  - 3
+  - 14
