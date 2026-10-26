@@ -77,6 +77,7 @@ def parse_summary(raw: dict[str, Any]) -> GameDetail:
             text=p.get("text", ""),
             wallclock=parse_time(p.get("wallclock")),
             home_win_prob=win_prob.get(p["id"]),
+            points_attempted=int(p.get("pointsAttempted") or 0) if p.get("shootingPlay") else 0,
         )
         for p in raw.get("plays", [])
     ]

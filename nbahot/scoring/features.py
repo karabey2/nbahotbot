@@ -9,11 +9,26 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from nbahot.data.base import QUARTER_SECONDS, REGULATION_PERIODS, GameDetail, PlayerLine
+from nbahot.data.base import QUARTER_SECONDS, REGULATION_PERIODS, GameDetail, Play, PlayerLine
 from nbahot.scoring.standings import MatchupContext, is_race
 
 CLUTCH_START = REGULATION_PERIODS * QUARTER_SECONDS - 5 * 60  # last 5 minutes of regulation
 CLOSE_MARGIN = 5
+QUARTER_CLOSE_MARGIN = 6
+MIN_FIELD_GOALS = 10  # fewer shots than this (e.g. old cache without shot data): efficiency unknown
+# A whole game has ~170 field goal attempts and a true shooting of ~0.58. ESPN's 2021-22 play-by-play
+# marks shots differently (efficiency comes out at ~0.13), so implausible games get no efficiency.
+MIN_GAME_FIELD_GOALS = 120
+PLAUSIBLE_TRUE_SHOOTING = (0.35, 0.85)
+
+
+@dataclass(frozen=True)
+class QuarterStats:
+    """How a regulation quarter played out; compared with the same quarter of other games."""
+    true_shooting: float | None  # both teams together
+    close_share: float  # share of the quarter with the margin within QUARTER_CLOSE_MARGIN
+    swings: int  # lead changes + ties
+    wp_swing: float | None  # back-and-forth of win probability: total movement minus the net shift
 
 
 @dataclass(frozen=True)
@@ -38,6 +53,8 @@ class Features:
     star_triple_doubles: int = 0
     matchup_weaker_pct: float | None = None  # win % of the weaker team before the game
     race: bool = False  # late season, both teams fighting for the same places
+    true_shooting: float | None = None  # both teams together, whole game
+    quarters: tuple[QuarterStats, ...] = ()  # regulation quarters 1-4
 
 
 def clean_scores(values: list[int]) -> list[int]:
@@ -101,6 +118,10 @@ def compute_features(detail: GameDetail, stars: set[str] = frozenset(),
     has_wp = len(wps) >= len(plays) * 0.9
     winner_wps = [wp if winner_sign > 0 else 1 - wp for wp in wps]
     star_lines = [p for p in detail.players if p.played and p.id in stars]
+    game_ts = true_shooting(plays)
+    if game_ts is not None and (sum(p.points_attempted in (2, 3) for p in plays) < MIN_GAME_FIELD_GOALS
+                                or not PLAUSIBLE_TRUE_SHOOTING[0] <= game_ts <= PLAUSIBLE_TRUE_SHOOTING[1]):
+        game_ts = None
 
     return Features(
         final_margin=abs(final),
@@ -123,7 +144,44 @@ def compute_features(detail: GameDetail, stars: set[str] = frozenset(),
         star_triple_doubles=sum(_is_triple_double(p) for p in star_lines),
         matchup_weaker_pct=context.weaker_pct if context else None,
         race=bool(context and is_race(context, detail.game.home, detail.game.away)),
+        true_shooting=game_ts,
+        quarters=quarter_stats(plays, margins, times, with_shooting=game_ts is not None),
     )
+
+
+def true_shooting(plays: list[Play]) -> float | None:
+    """Points per shot, counting threes and free throws: PTS / (2 * (FGA + 0.44 * FTA))."""
+    fga = sum(1 for p in plays if p.points_attempted in (2, 3))
+    fta = sum(1 for p in plays if p.points_attempted == 1)
+    if fga < MIN_FIELD_GOALS:
+        return None
+    points = sum(p.points_attempted for p in plays if p.is_shot and p.is_scoring)
+    return points / (2 * (fga + 0.44 * fta))
+
+
+def quarter_stats(plays: list[Play], margins: list[int], times: list[float],
+                  with_shooting: bool = True) -> tuple[QuarterStats, ...]:
+    result = []
+    for quarter in range(1, REGULATION_PERIODS + 1):
+        idx = [i for i, p in enumerate(plays) if p.period == quarter]
+        if len(idx) < 5:
+            return ()
+        span = max(times[idx[-1]] - times[idx[0]], 1.0)
+        close = sum(times[b] - times[a] for a, b in zip(idx, idx[1:]) if abs(margins[a]) <= QUARTER_CLOSE_MARGIN)
+        swings = sum(1 for a, b in zip(idx, idx[1:])
+                     if (margins[a] * margins[b] < 0) or (margins[b] == 0 and margins[a] != 0))
+        wps = [plays[i].home_win_prob for i in idx if plays[i].home_win_prob is not None]
+        result.append(QuarterStats(
+            true_shooting=true_shooting([plays[i] for i in idx])
+            if with_shooting and sum(plays[i].points_attempted in (2, 3) for i in idx) >= 5 else None,
+            close_share=close / span,
+            swings=swings,
+            # One team pulling away moves the win probability a lot, but in one direction: that is
+            # a blowout taking shape, not drama. Only movement that comes back counts.
+            wp_swing=(sum(abs(b - a) for a, b in zip(wps, wps[1:])) - abs(wps[-1] - wps[0]))
+            if len(wps) >= len(idx) * 0.9 else None,
+        ))
+    return tuple(result)
 
 
 def _stage(note: str) -> str:

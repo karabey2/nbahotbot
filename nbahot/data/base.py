@@ -36,6 +36,11 @@ class Play:
     text: str
     wallclock: datetime | None
     home_win_prob: float | None = None  # 0..1, None if the source has no win probability
+    points_attempted: int = 0  # shots only: 2 or 3 for a field goal, 1 for a free throw
+
+    @property
+    def is_shot(self) -> bool:
+        return self.points_attempted > 0
 
     @property
     def elapsed_seconds(self) -> float:

@@ -100,8 +100,9 @@ def test_classics_are_must_watch(game_id):
 
 
 @pytest.mark.parametrize("game_id", BLOWOUTS)
-def test_blowouts_are_skippable(game_id):
-    assert rate(compute_features(reference(game_id)), CONFIG).tier == 1
+def test_blowouts_are_at_most_highlights(game_id):
+    # A blowout can reach 🔥 ("хватит обзора") through great shooting, never more.
+    assert rate(compute_features(reference(game_id)), CONFIG).tier <= 2
 
 
 def test_classics_outscore_blowouts():
@@ -280,3 +281,63 @@ def test_matchup_bonus_is_regular_season_only_and_never_cosmic():
     weak = compute_features(detail, context=MatchupContext(0.72, 0.40, 1, 14, min_games=70))
     assert matchup_bonus(weak, CONFIG) == 0
     assert rate(regular, CONFIG).soft_bonus >= CONFIG["matchup"]["max"]
+
+
+# --- shooting efficiency, quarters, breakdown
+
+def shot(period: int, clock: float, home: int, away: int, attempted: int, made: bool) -> Play:
+    return Play(period, clock, home, away, made, "HOM", "", None, None, attempted)
+
+
+def test_true_shooting_counts_threes_and_free_throws():
+    from nbahot.scoring.features import true_shooting
+
+    plays = [shot(1, 700 - i, 0, 0, 2, i % 2 == 0) for i in range(10)]  # 5/10 twos = 10 points
+    plays += [shot(1, 600, 0, 0, 3, True), shot(1, 590, 0, 0, 1, True), shot(1, 590, 0, 0, 1, False)]
+    # 10 + 3 + 1 = 14 points on 11 FGA and 2 FTA: 14 / (2 * (11 + 0.88))
+    assert true_shooting(plays) == pytest.approx(14 / (2 * 11.88))
+    assert true_shooting(plays[:5]) is None  # too few shots: efficiency unknown
+
+
+def test_start_quarter_skips_dull_openings_only_before_a_lively_rest():
+    from nbahot.scoring.features import Features, QuarterStats
+    from nbahot.scoring.quarters import start_quarter
+
+    bounds = {q: {"true_shooting": [0.5, 0.65], "close_share": [0.0, 1.0]} for q in range(1, 5)}
+    spec = {"weights": {"true_shooting": 0.6, "close_share": 0.4}, "dull_below": 0.3, "rest_at_least": 0.5}
+    base = compute_features(synthetic([(0, 0, 0), (2880, 101, 99)]))
+
+    def with_quarters(*pairs):
+        quarters = tuple(QuarterStats(ts, close, 0, None) for ts, close in pairs)
+        return Features(**{**base.__dict__, "quarters": quarters})
+
+    brick_start = with_quarters((0.45, 0.1), (0.5, 0.2), (0.62, 0.9), (0.66, 1.0))
+    assert start_quarter(brick_start, bounds, spec) == 3
+    good_all_along = with_quarters((0.6, 0.8), (0.6, 0.8), (0.6, 0.8), (0.6, 0.8))
+    assert start_quarter(good_all_along, bounds, spec) == 1
+    dull_all_along = with_quarters((0.45, 0.1), (0.45, 0.1), (0.45, 0.1), (0.5, 0.3))
+    assert start_quarter(dull_all_along, bounds, spec) == 1  # nothing worth skipping to
+    assert start_quarter(base, bounds, spec) == 1  # no quarter data
+
+
+def test_explain_adds_up_to_the_score():
+    from nbahot.scoring.scorer import explain
+
+    f = compute_features(reference("401772989"))
+    rating = rate(f, CONFIG)
+    assert rating.score < 100  # not capped, so the parts must add up exactly
+    assert sum(explain(f, CONFIG).values()) == pytest.approx(rating.score)
+
+
+def test_breakdown_is_collapsed_and_every_game_under_its_own_spoiler():
+    start = entry("UTAH", "LAL", 1, 3, score="110 : 112")
+    explained = DigestEntry(start.game, start.rating, start.final_score, start_quarter=3,
+                            breakdown="71 = концовка 24 · ход игры 30 · четверти 2/2/8/9")
+    other = DigestEntry(entry("BOS", "NY", 2, 2).game, entry("BOS", "NY", 2, 2).rating, breakdown="30 = концовка 10")
+    text = format_digest(date(2026, 10, 26), [explained, other], thresholds=[12, 40.3, 67.9, 87.8])
+    assert "с 3-й четверти" in text
+    block = text[text.index("<blockquote expandable>"):]
+    assert block.endswith("</blockquote>") and "пороги: 🔥 12 · 🔥🔥 40 · 🔥🔥🔥 68 · 🚀 88" in block
+    assert block.count("<tg-spoiler>") == 2
+    assert "концовка 24" in re.search(r"<tg-spoiler>(.*?)</tg-spoiler>", block).group(1)
+    assert "<blockquote" not in format_digest(date(2026, 10, 26), [explained])  # off without thresholds

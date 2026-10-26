@@ -51,19 +51,23 @@ def game_score(features: Features, config: dict[str, Any]) -> float:
     return 100 * total / weights if weights else 0.0
 
 
-def bonus(features: Features, config: dict[str, Any]) -> float:
+def individual_bonus(features: Features, config: dict[str, Any]) -> float:
     spec = config["bonuses"]
     star = spec["star_points"]
     points = star["max"] * normalize(features.star_points, star["lo"], star["hi"])
-    points += spec["triple_double"] * min(features.triple_doubles, 2)
+    return points + spec["triple_double"] * min(features.triple_doubles, 2)
+
+
+def stage_bonus(features: Features, config: dict[str, Any]) -> float:
+    spec = config["bonuses"]
     if features.season_type == PLAYOFFS:
-        points += spec["playoffs"]
-        points += spec.get(features.stage, 0) if features.stage else 0
-        if features.game_number == 7:
-            points += spec["game7"]
-    elif features.season_type == PLAY_IN:
-        points += spec["play_in"]
-    return points
+        points = spec["playoffs"] + (spec.get(features.stage, 0) if features.stage else 0)
+        return points + (spec["game7"] if features.game_number == 7 else 0)
+    return spec["play_in"] if features.season_type == PLAY_IN else 0.0
+
+
+def bonus(features: Features, config: dict[str, Any]) -> float:
+    return individual_bonus(features, config) + stage_bonus(features, config)
 
 
 def star_bonus(features: Features, config: dict[str, Any]) -> float:
@@ -86,6 +90,30 @@ def matchup_bonus(features: Features, config: dict[str, Any]) -> float:
     points = quality["max"] * normalize(features.matchup_weaker_pct, quality["lo"], quality["hi"])
     points += spec["race"] if features.race else 0
     return min(points, spec["max"])
+
+
+# Groups of weighted features for explaining a score (the rest are bonuses).
+FEATURE_GROUPS = {
+    "концовка": ("clutch_close_share", "clutch_swings", "decisive_seconds", "overtimes", "final_margin"),
+    "ход игры": ("swings", "winner_max_deficit", "wp_movement", "wp_clutch_uncertainty", "winner_min_wp"),
+    "броски": ("true_shooting",),
+}
+
+
+def explain(features: Features, config: dict[str, Any]) -> dict[str, float]:
+    """Points by source, in score units; they add up to the uncapped score."""
+    specs = {n: s for n, s in config["features"].items() if getattr(features, n) is not None}
+    weights = sum(s["weight"] for s in specs.values()) or 1.0
+    parts = {}
+    for group, names in FEATURE_GROUPS.items():
+        parts[group] = sum(100 * specs[n]["weight"] * normalize(getattr(features, n), specs[n]["lo"], specs[n]["hi"],
+                                                                specs[n].get("scale", "linear")) / weights
+                           for n in names if n in specs)
+    parts["личные"] = individual_bonus(features, config)
+    parts["стадия"] = stage_bonus(features, config)
+    parts["звёзды"] = star_bonus(features, config)
+    parts["таблица"] = matchup_bonus(features, config)
+    return parts
 
 
 def cosmic_reasons(features: Features, config: dict[str, Any]) -> tuple[str, ...]:

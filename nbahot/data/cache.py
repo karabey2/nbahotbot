@@ -32,7 +32,8 @@ def save(detail: GameDetail, path: Path) -> None:
         "season_type": detail.season_type,
         "note": detail.note,
         "plays": [
-            [p.period, p.clock_seconds, p.home_score, p.away_score, int(p.is_scoring), p.team, p.home_win_prob]
+            [p.period, p.clock_seconds, p.home_score, p.away_score, int(p.is_scoring), p.team, p.home_win_prob,
+             p.points_attempted]
             for p in detail.plays
         ],
         "players": [
@@ -51,8 +52,9 @@ def load(path: Path) -> GameDetail:
     with gzip.open(path, "rt", encoding="utf-8") as f:
         data = json.load(f)
     game = Game(data["id"], datetime.fromisoformat(data["start"]), data["home"], data["away"], data["final"])
-    plays = [Play(period, clock, home, away, bool(scoring), team, "", None, wp)
-             for period, clock, home, away, scoring, team, wp in data["plays"]]
+    # Older cache files have no shot attempts (7 fields per play).
+    plays = [Play(period, clock, home, away, bool(scoring), team, "", None, wp, rest[0] if rest else 0)
+             for period, clock, home, away, scoring, team, wp, *rest in data["plays"]]
     players = [PlayerLine(pid, name, team, bool(played), *stats)
                for pid, name, team, played, *stats in data["players"]]
     end = datetime.fromisoformat(data["end"]) if data["end"] else None

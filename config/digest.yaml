@@ -1,0 +1,3 @@
+# How the digest looks.
+show_breakdown: true      # "🔍 Разбор оценок": what each score is made of, every game under its own spoiler (for testing)
+start_hint_min_tier: 2    # suggest "с N-й четверти" only for games rated 🔥🔥 and higher

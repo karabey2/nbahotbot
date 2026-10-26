@@ -2,7 +2,7 @@
 
     python scripts/backfill.py 2022 2023 2024 2025 2026   # season = year it ends (2025-26 -> 2026)
 
-Resumable: games already in the cache are skipped. Preseason and All-Star games are ignored.
+Resumable: games already in the cache are skipped (--refresh re-downloads them, e.g. after the cache format grows). Preseason and All-Star games are ignored.
 """
 
 from __future__ import annotations
@@ -44,10 +44,10 @@ def fetch_one(provider: EspnProvider, season: int, game_id: str) -> str:
     return "ok"
 
 
-def backfill(season: int, workers: int) -> None:
+def backfill(season: int, workers: int, refresh: bool = False) -> None:
     provider = EspnProvider()
     ids = season_game_ids(provider, season, workers)
-    todo = [i for i in ids if not cache.path_for(season, i).exists()]
+    todo = ids if refresh else [i for i in ids if not cache.path_for(season, i).exists()]
     print(f"season {season}: {len(ids)} games, {len(ids) - len(todo)} cached, fetching {len(todo)}", flush=True)
 
     stats = {"ok": 0, "no-plays": 0, "error": 0}
@@ -68,9 +68,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("seasons", nargs="+", type=int)
     parser.add_argument("--workers", type=int, default=8)
+    parser.add_argument("--refresh", action="store_true", help="re-download games that are already cached")
     args = parser.parse_args()
     for season in args.seasons:
-        backfill(season, args.workers)
+        backfill(season, args.workers, args.refresh)
 
 
 if __name__ == "__main__":

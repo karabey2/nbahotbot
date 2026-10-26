@@ -22,7 +22,7 @@ from datetime import date, datetime, timedelta, timezone
 from nbahot.data.espn import EspnProvider
 from nbahot.delivery import decide, is_loud, plain_text
 from nbahot.digest import format_digest, night_title
-from nbahot.pipeline import attach_videos, collect_entries, load_favorites, night_to_report
+from nbahot.pipeline import attach_videos, collect_entries, load_digest_settings, load_favorites, night_to_report
 from nbahot.scoring.scorer import load_config
 from nbahot.scoring.stars import load_stars
 from nbahot.settings import load_env, require
@@ -55,14 +55,16 @@ def main() -> None:
     load_env()
     night = args.date or night_to_report(datetime.now(timezone.utc))
     night_of = night + timedelta(days=1)  # Moscow date the games were played into
-    entries = collect_entries(EspnProvider(), night, load_config(), load_favorites(), load_stars(), PENDING_NOTE)
+    config = load_config()
+    entries = collect_entries(EspnProvider(), night, config, load_favorites(), load_stars(), PENDING_NOTE)
     if not entries:
         print(f"no games on {night}, nothing to send")
         return
     if all(e.note == PENDING_NOTE for e in entries):  # e.g. a manual run in the evening, before tip-off
         print(f"no game of {night} has finished yet, nothing to send")
         return
-    message = format_digest(night_of, attach_videos(entries, channel_videos()))
+    thresholds = config["tiers"] if load_digest_settings()["show_breakdown"] else None
+    message = format_digest(night_of, attach_videos(entries, channel_videos()), thresholds=thresholds)
 
     if args.dry_run:
         print(re.sub(r"<tg-spoiler>.*?</tg-spoiler>", "<tg-spoiler>[скрыто]</tg-spoiler>", message))
