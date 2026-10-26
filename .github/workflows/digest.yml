@@ -8,8 +8,12 @@ on:
     - cron: "5,35 5-8 * * *"
   workflow_dispatch:
     inputs:
+      date:
+        description: "US date of the games, e.g. 2026-10-25 (empty: last night). Lets you test any time of day"
+        type: string
+        default: ""
       force_new:
-        description: Send a new message even if tonight's digest is already pinned
+        description: Send a new message even if that night's digest is already pinned
         type: boolean
         default: false
 
@@ -32,4 +36,5 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           VK_SERVICE_TOKEN: ${{ secrets.VK_SERVICE_TOKEN }}
           FORCE_NEW: ${{ inputs.force_new && '--force-new' || '' }}
-        run: python scripts/send_digest.py $FORCE_NEW
+          GAME_DATE: ${{ inputs.date }}
+        run: python scripts/send_digest.py $FORCE_NEW ${GAME_DATE:+--date "$GAME_DATE"}
