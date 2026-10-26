@@ -65,6 +65,10 @@ quarters:
   weights: {true_shooting: 0.35, close_share: 0.2, swings: 0.15, wp_swing: 0.15, free_throws: 0.15}
   dull_below: 0.3
   rest_at_least: 0.5
+  # soft hint when the game clearly gets better (no quarter is dull enough to skip): second half
+  # livelier than the first by soft_gain ("вторая половина интереснее", ~16% of 🔥 and up), or
+  # everything after the first quarter by soft_gain + 0.05 ("дальше интереснее", ~4%).
+  soft_gain: 0.15
 
 # Minimum score for tiers 2..5 (tier 1 below the first threshold).
 tiers: [19.0, 42.9, 66.0, 84.2]

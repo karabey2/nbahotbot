@@ -23,7 +23,7 @@ from nbahot.data import cache
 from nbahot.data.base import GameDetail
 from nbahot.scoring.features import Features, compute_features
 from nbahot.scoring.scorer import DEFAULT_CONFIG, Rating, final_tier, load_config, rate
-from nbahot.scoring.quarters import BOUNDS_FILE, compute_bounds, start_quarter
+from nbahot.scoring.quarters import BOUNDS_FILE, compute_bounds, watch_hint
 from nbahot.scoring.standings import final_pcts, history_contexts
 from nbahot.scoring.stars import build_star_list
 
@@ -146,12 +146,12 @@ def main() -> None:
             tier = tier_of(r.rating, proposed)
             if tier >= 2:
                 total[tier] += 1
-                start = start_quarter(r.features, bounds, spec)
-                if start > 1:
-                    hints[tier, start] += 1
-        print("\n'с N-й четверти' hints by tier: "
+                hint = watch_hint(r.features, bounds, spec)
+                if hint:
+                    hints[tier, hint] += 1
+        print("\nwatch hints by tier: "
               + "  ".join(f"T{t}: {sum(v for (tt, _), v in hints.items() if tt == t)}/{total[t]}" for t in sorted(total))
-              + "  by quarter: " + str(dict(sorted(Counter(s for (_, s) in hints.elements()).items()))))
+              + "\n  " + str(dict(Counter(h for (_, h) in hints.elements()).most_common())))
 
     if args.write:
         write_thresholds(proposed)

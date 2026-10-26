@@ -37,7 +37,7 @@ class DigestEntry:
     favorite_team: bool = False  # known before the game ends, so pending games get ⭐ too
     recording_url: str | None = None  # full game (VK Video broadcast)
     highlights_url: str | None = None
-    start_quarter: int = 1  # suggest skipping dull opening quarters
+    watch_hint: str | None = None  # "с 3-й четверти" or "⤴ вторая половина интереснее"
     breakdown: str | None = None  # what the score is made of; shown only under a spoiler
 
     @property
@@ -71,8 +71,8 @@ def format_game(entry: DigestEntry, with_note: bool = False) -> str:
         details.append(f'<a href="{escape(entry.recording_url)}">запись</a>')
     if entry.highlights_url:
         details.append(f'<a href="{escape(entry.highlights_url)}">обзор</a>')
-    if entry.start_quarter > 1:
-        details.append(f"с {entry.start_quarter}-й четверти")
+    if entry.watch_hint:
+        details.append(escape(entry.watch_hint))
     if entry.final_score:
         # One spoiler per game: revealing one score must not reveal the others.
         details.append(f"<tg-spoiler>{escape(entry.final_score)}</tg-spoiler>")

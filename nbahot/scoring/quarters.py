@@ -7,8 +7,11 @@ free throws (a game that keeps stopping for fouls is tiring to watch). Each part
 (10th..90th percentile from past seasons, config/quarter_bounds.yaml), since a first quarter
 is naturally closer and calmer than a fourth.
 
-If the first quarter(s) are dull and the rest is lively, the digest suggests starting later.
-That hints that the start was slow, but says nothing about the result.
+If the first quarter(s) are dull and the rest is lively, the digest suggests starting later
+("с 3-й четверти"); if the game just gets clearly better, it says so ("вторая половина
+интереснее") so that a slow start does not make you switch off. That hints at how the game
+develops, but says nothing about the result. The opposite (a better first half) is never said:
+it would hint at a blowout.
 """
 
 from __future__ import annotations
@@ -71,3 +74,20 @@ def start_quarter(features: Features, bounds: dict, spec: dict[str, Any]) -> int
     if start > 1 and statistics.mean(lively[start - 1:]) >= spec["rest_at_least"]:
         return start
     return 1
+
+
+def watch_hint(features: Features, bounds: dict, spec: dict[str, Any]) -> str | None:
+    """Strong hint (skip dull quarters) or soft hint (it gets better), or None."""
+    start = start_quarter(features, bounds, spec)
+    if start > 1:
+        return f"с {start}-й четверти"
+    if len(features.quarters) != 4 or not bounds:
+        return None
+    lively = quarter_liveliness(features, bounds, spec)
+    gain, rest_at_least = spec["soft_gain"], spec["rest_at_least"]
+    second_half = statistics.mean(lively[2:])
+    if second_half - statistics.mean(lively[:2]) >= gain and second_half >= rest_at_least:
+        return "⤴ вторая половина интереснее"
+    if statistics.mean(lively[1:]) - lively[0] >= gain + 0.05 and statistics.mean(lively[1:]) >= rest_at_least:
+        return "⤴ дальше интереснее"
+    return None

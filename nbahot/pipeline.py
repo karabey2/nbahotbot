@@ -16,7 +16,7 @@ from nbahot.data.espn import EspnProvider
 from nbahot.digest import DigestEntry, format_score
 from nbahot.scoring.features import compute_features
 from nbahot.scoring.personalize import personalize
-from nbahot.scoring.quarters import load_bounds, quarter_liveliness, start_quarter
+from nbahot.scoring.quarters import load_bounds, quarter_liveliness, watch_hint
 from nbahot.scoring.scorer import explain, rate
 from nbahot.scoring.standings import MatchupContext, Record, context_for, table_before_night
 from nbahot.vk import ChannelVideo, find_video
@@ -68,9 +68,9 @@ def rate_game(detail: GameDetail, config: dict, favorites: dict, stars: set[str]
     personal = personalize(rating, detail, favorites, config["tiers"])
 
     bounds, spec = load_bounds(), config.get("quarters")
-    start = 1
+    hint = None
     if spec and personal.tier >= settings["start_hint_min_tier"]:
-        start = start_quarter(features, bounds, spec)
+        hint = watch_hint(features, bounds, spec)
     lively = quarter_liveliness(features, bounds, spec) if spec and bounds and len(features.quarters) == 4 else []
     breakdown = breakdown_text(features, rating, personal.score, personal.tier, config, lively) \
         if settings["show_breakdown"] else None
@@ -78,7 +78,7 @@ def rate_game(detail: GameDetail, config: dict, favorites: dict, stars: set[str]
     last = detail.plays[-1]
     return DigestEntry(detail.game, personal, format_score(last.home_score, last.away_score),
                        end_utc=detail.end_utc, favorite_team=is_favorite_team(detail.game, favorites),
-                       start_quarter=start, breakdown=breakdown)
+                       watch_hint=hint, breakdown=breakdown)
 
 
 COSMIC_REASONS_RU = {

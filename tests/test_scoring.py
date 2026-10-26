@@ -319,6 +319,15 @@ def test_start_quarter_skips_dull_openings_only_before_a_lively_rest():
     assert start_quarter(dull_all_along, bounds, spec) == 1  # nothing worth skipping to
     assert start_quarter(base, bounds, spec) == 1  # no quarter data
 
+    from nbahot.scoring.quarters import watch_hint
+    soft = {**spec, "soft_gain": 0.15}
+    assert watch_hint(brick_start, bounds, soft) == "с 3-й четверти"
+    slow_then_great = with_quarters((0.56, 0.35), (0.56, 0.35), (0.63, 0.9), (0.64, 0.9))  # not dull enough to skip
+    assert watch_hint(slow_then_great, bounds, soft) == "⤴ вторая половина интереснее"
+    assert watch_hint(good_all_along, bounds, soft) is None
+    fades = with_quarters((0.64, 0.9), (0.63, 0.9), (0.56, 0.35), (0.56, 0.35))
+    assert watch_hint(fades, bounds, soft) is None  # a better first half is never hinted
+
 
 def test_explain_adds_up_to_the_score():
     from nbahot.scoring.scorer import explain
@@ -331,7 +340,7 @@ def test_explain_adds_up_to_the_score():
 
 def test_breakdown_is_collapsed_and_every_game_under_its_own_spoiler():
     start = entry("UTAH", "LAL", 1, 3, score="110 : 112")
-    explained = DigestEntry(start.game, start.rating, start.final_score, start_quarter=3,
+    explained = DigestEntry(start.game, start.rating, start.final_score, watch_hint="с 3-й четверти",
                             breakdown="71 = концовка 24 · ход игры 30 · четверти 2/2/8/9")
     other = DigestEntry(entry("BOS", "NY", 2, 2).game, entry("BOS", "NY", 2, 2).rating, breakdown="30 = концовка 10")
     text = format_digest(date(2026, 10, 26), [explained, other], thresholds=[12, 40.3, 67.9, 87.8])
